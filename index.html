@@ -39,6 +39,34 @@ select{font:inherit;background:var(--card2);color:var(--tx);border:1px solid var
 .modal{background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:20px;max-width:520px;width:100%;max-height:92vh;overflow:auto}
 .modal .opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .modal .opts button{text-align:left}
+.act{display:inline-flex;align-items:center;gap:4px}
+button.info{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--warn);color:var(--warn);background:transparent;font:italic 700 14px/1 Georgia,serif;flex:none}
+.rooms{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}
+@media (min-width:880px){.rooms{grid-template-columns:repeat(4,1fr)}}
+button.room{padding:0;overflow:hidden;border-radius:14px;text-align:left;background:var(--card);transition:transform .15s}
+button.room:hover{transform:translateY(-3px)}
+.room svg,.scene svg{display:block;width:100%;height:auto}
+.room span{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:8px 12px;font-weight:700}
+.room em{font-style:normal;font-weight:400;color:var(--mut);font-size:13px}
+.scene{margin:8px 0;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.head{display:flex;gap:10px;align-items:center}
+.ava{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;flex:none}
+.pips{display:flex;gap:3px;margin-top:5px;flex-wrap:wrap}
+.pips i{width:9px;height:14px;border-radius:2px;background:var(--line)}
+.pips i.on{background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.pic{display:block;margin:0 auto 6px}
+.fan{animation:spin 1s linear infinite;transform-box:fill-box;transform-origin:center}
+.led{animation:blink 1.4s steps(2) infinite}
+.drive{animation:drive 3s ease-in-out infinite alternate}
+.bolt{font-size:64px;text-align:center;animation:flick .9s steps(3) infinite}
+.alarm{animation:blink .8s steps(2) infinite}
+.float{position:fixed;left:50%;top:38%;font-size:30px;font-weight:800;pointer-events:none;z-index:9;text-shadow:0 2px 10px #000;animation:up 1.4s ease-out forwards}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes drive{to{transform:translateX(14px)}}
+@keyframes flick{50%{opacity:.35}}
+@keyframes up{to{transform:translate(0,-90px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.float{display:none}}
 </style>
 </head>
 <body>
@@ -243,66 +271,150 @@ function checkEnd(){
   else if(!S.won && S.money>=GOAL_MONEY && S.done>=GOAL_DONE){ S.end="win"; S.won=true; }
 }
 
-const btn=(a,v,label,off,cls)=>`<button data-a="${a}" data-v="${v??""}" ${off?"disabled":""} class="${cls||""}">${label}</button>`;
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+let INFO="";
+/* off: false = lze, true = jen zašedlé, text = zašedlé + kolečko (i) s vysvětlením */
+const btn=(a,v,label,off,cls)=>{
+  const b=`<button data-a="${a}" data-v="${v??""}" ${off?"disabled":""} class="${cls||""}">${label}</button>`;
+  return typeof off==="string"&&off ? `<span class="act">${b}<button class="info" data-info="${esc(off)}" aria-label="Proč to nejde?">i</button></span>` : b;
+};
+const noH=n=>S.hours<n?`Tahle akce trvá ${n} h, ale dnes ti zbývá jen ${S.hours} h. Klikni nahoře na „Ukončit den“. S technikem v týmu máš hodin víc.`:"";
+const noM=c=>S.money<c?`Stojí to ${kc(c)}, na účtu máš ${kc(S.money)}, chybí ${kc(c-S.money)}. Vydělej drobnou IT zakázkou, dokonči rozdělaný server nebo počkej na servisní poplatky.`:"";
 const sel=(id,key,opts,val)=>`<select data-s="${id}:${key}" aria-label="${key}">${Object.entries(opts).map(([k,v])=>`<option value="${k}" ${k===val?"selected":""}>${v.n||v}</option>`).join("")}</select>`;
 const bar=(v,c)=>`<div class="bar"><i style="width:${v}%;${c?"background:var(--"+c+")":""}"></i></div>`;
-const empty=t=>`<div class="card mut">${t}</div>`;
+const empty=(t,e)=>`<div class="card mut" style="text-align:center"><div style="font-size:40px">${e||"💤"}</div>${t}</div>`;
+
+/* ---------- kresby ---------- */
+const R=(x,y,w,h,f,r,extra)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r||0}" fill="${f}" ${extra||""}/>`;
+const C=(x,y,r,f,extra)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${extra||""}/>`;
+const fan=(x,y,r,on)=>`${C(x,y,r,"#0b0f17",'stroke="#4a5a78" stroke-width="1.5"')}<g class="${on?"fan":""}">${[0,90,180,270].map(d=>`<path d="M${x} ${y}q${r*.7} ${-r*.35} ${r*.15} ${-r*.85}q${-r*.55} ${r*.2} ${-r*.15} ${r*.85}" fill="${on?"#4fd1c5":"#5b6b88"}" transform="rotate(${d} ${x} ${y})"/>`).join("")}${C(x,y,r*.9,"none")}</g>${C(x,y,r*.18,"#93a2ba")}`;
+const PIC={
+  gpu:()=>R(6,16,68,30,"#2b3850",5)+fan(24,31,11)+fan(54,31,11)+R(12,46,34,5,"#d9a441"),
+  cpu:()=>[18,28,38,48,58].map(x=>R(x,6,4,48,"#d9a441")).join("")+R(14,10,52,40,"#9aa8c0",4)+R(24,19,32,22,"#3a4863",3),
+  mb:()=>R(10,6,60,48,"#1f6b52",4)+R(18,13,20,18,"#0b0f17",2)+[46,53,60].map(x=>R(x,12,4,28,"#4a5a78")).join("")+R(18,38,34,5,"#d9a441")+R(18,46,44,4,"#0b0f17"),
+  ram:()=>R(4,18,72,22,"#1f6b52",3)+[10,26,42,58].map(x=>R(x,23,12,11,"#0b0f17",1)).join("")+[8,16,24,32,44,52,60,68].map(x=>R(x,40,4,5,"#d9a441")).join(""),
+  ssd:()=>R(8,20,64,20,"#2b3850",3)+R(16,24,20,12,"#0b0f17")+R(42,24,20,12,"#4fd1c5",1)+R(72,24,5,12,"#d9a441"),
+  psu:()=>R(8,10,64,40,"#3a4863",5)+fan(30,30,15)+R(52,18,14,8,"#0b0f17")+R(52,32,14,8,"#d9a441"),
+  cas:()=>R(10,4,60,52,"#2b3850",4)+[10,26,42].map(y=>R(16,y,48,11,"#0b0f17",2)+C(22,y+5.5,2,"#5fd98a")).join(""),
+  cool:()=>R(16,6,48,48,"#2b3850",8)+fan(40,30,20)
+};
+const pic=(k,w)=>`<svg class="pic" viewBox="0 0 80 60" width="${w||96}" aria-hidden="true">${PIC[k]()}</svg>`;
+
+/* otevřený server: díly přibývají s montáží */
+function serverSVG(o){
+  const t=TIERS[o.tier], n=t.need, pr=o.build/t.build, built=pr>=1, sw=o.sw/t.sw;
+  const slots=[];
+  const add=(k,count,fn)=>{ for(let i=0;i<count;i++) slots.push({k,i,fn}); };
+  add("mb",1,()=>[92,16,128,128,"#1f6b52"]);
+  add("psu",n.psu,i=>[240,96-i*40,56,34,"#59678a"]);
+  add("cpu",n.cpu,i=>[118+i*44,28,32,32,"#9aa8c0"]);
+  add("ram",n.ram,i=>[104+i*14,68,8,34,"#4fd1c5"]);
+  add("ssd",n.ssd,i=>[240+(i%2)*30,20+Math.floor(i/2)*18,26,13,"#7c9cff"]);
+  add("gpu",n.gpu,i=>[100+(i%2)*60,108+Math.floor(i/2)*16,54,12,"#d9a441"]);
+  add("cool",n.cool,i=>[24,18+i*32,30,30,"#2b3850"]);
+  const done=Math.floor(pr*slots.length+.001);
+  const missingK=o.started?[]:missing(o.tier).map(m=>m[0]);
+  const parts=slots.map((sl,j)=>{
+    const [x,y,w,h,f]=sl.fn(sl.i);
+    if(j>=done){ const short=missingK.includes(sl.k)&&sl.i>=S.stock[sl.k];
+      return R(x,y,w,h,short?"#ff6b7a22":"none",3,`stroke="${short?"#ff6b7a":"#5b6b88"}" stroke-dasharray="4 3"`); }
+    if(sl.k==="cool") return fan(x+15,y+15,14,built);
+    if(sl.k==="gpu") return R(x,y,w,h,f,3)+fan(x+13,y+6,5,built)+fan(x+40,y+6,5,built);
+    if(sl.k==="psu") return R(x,y,w,h,f,3)+fan(x+17,y+17,12,built);
+    return R(x,y,w,h,f,2)+(sl.k==="cpu"?R(x+8,y+8,w-16,h-16,"#3a4863",2):"");
+  }).join("");
+  const screen=built?R(312,16,92,66,"#05080e",5,'stroke="#4a5a78" stroke-width="3"')+[0,1,2,3,4,5,6].map(i=>i<Math.round(sw*7)?R(320+(i%3)*6,24+i*8,30+(i*17)%38,3,i%2?"#4fd1c5":"#7c9cff",1):"").join("")+R(348,84,20,10,"#4a5a78")+`<text x="358" y="112" fill="${sw>=1?"#5fd98a":"#93a2ba"}" font-size="12" text-anchor="middle">${sw>=1?"✔ připraveno":"software "+Math.round(sw*100)+" %"}</text>`
+    :`<text x="358" y="80" fill="#93a2ba" font-size="28" text-anchor="middle">🔧</text><text x="358" y="108" fill="#93a2ba" font-size="12" text-anchor="middle">montáž ${Math.round(pr*100)} %</text>`;
+  return `<div class="scene"><svg viewBox="0 0 420 160" role="img" aria-label="Server, montáž ${Math.round(pr*100)} %">${R(0,0,420,160,"#101725")}${R(12,8,294,144,"#1b2434",8,'stroke="#4a5a78" stroke-width="3"')}${parts}${screen}${built&&sw>=1?C(20,145,4,"#5fd98a",'class="led"'):""}</svg></div>`;
+}
+
+const healthColor=h=>h<30?"#ff6b7a":h<50?"#ffc15e":"#5fd98a";
+const unit=(x,y,w,color)=>R(x,y,w,14,"#2b3850",2)+[0,1,2,3,4].map(i=>R(x+6+i*7,y+4,4,6,"#0b0f17")).join("")+C(x+w-16,y+7,2.5,color,'class="led"')+C(x+w-7,y+7,2.5,color);
+const person=(x,y,c)=>C(x,y,9,"#f0c7a0")+`<path d="M${x-13} ${y+34}q0-24 13-24t13 24z" fill="${c}"/>`;
+const room=(tab,title,sub,art)=>`<button class="room" data-a="tab" data-v="${tab}"><svg viewBox="0 0 240 130" aria-hidden="true">${R(0,0,240,130,"#182136")}${R(0,104,240,26,"#232e47")}${art}</svg><span>${title}<em>${sub}</em></span></button>`;
+
+const sklon=(n,a,b,c)=>n+" "+(n===1?a:n>=2&&n<=4?b:c);
+function office(){
+  const stock=Object.values(S.stock).reduce((a,b)=>a+b,0);
+  const shop=R(20,14,60,44,"#0e1424",4,'stroke="#4a5a78"')+`<path d="M26 50l12-14 10 8 12-20 14 6" stroke="#5fd98a" stroke-width="3" fill="none"/>`
+    +person(62,70,"#4fd1c5")+R(36,88,66,8,"#8a6a4a",2)+R(42,96,6,20,"#6b5139")+R(90,96,6,20,"#6b5139")+R(82,78,14,10,"#05080e",2)
+    +S.leads.slice(0,4).map((l,i)=>person(130+i*29,74,["#7c9cff","#ffc15e","#ff6b7a","#b58cff"][i])).join("");
+  const store=[30,66].map(y=>R(14,y,140,5,"#8a6a4a")).join("")+R(14,14,5,100,"#6b5139")+R(149,14,5,100,"#6b5139")
+    +Array.from({length:Math.min(stock,18)},(_,i)=>{const x=24+(i%6)*21,y=[44,8,80][Math.floor(i/6)]; return R(x,y+2,18,20,"#c9975f",2)+R(x+7,y+2,4,20,"#a87845");}).join("")
+    +(S.incoming.length?`<g class="drive">${R(164,70,38,30,"#e8eef8",3)+R(202,80,20,20,"#4fd1c5",4)+R(208,84,10,7,"#0b0f17")+C(175,103,7,"#0b0f17")+C(210,103,7,"#0b0f17")}</g>`:"");
+  const o=S.orders[0];
+  const work=R(20,12,80,40,"#2b3850",4)+[0,1,2,3].map(i=>R(30+i*17,20,4,24,"#93a2ba",2)).join("")+R(40,82,160,9,"#8a6a4a",2)+R(52,91,7,24,"#6b5139")+R(180,91,7,24,"#6b5139")
+    +(o?R(90,56,78,26,"#59678a",3)+fan(106,69,9,true)+fan(128,69,9,true)+R(142,62,20,5,"#d9a441")+R(142,72,20,5,"#4fd1c5"):"")
+    +Array.from({length:1+S.tech},(_,i)=>person([64,196,222,34][i],50+(i?6:0),i?"#ffc15e":"#7c9cff")).join("");
+  const rack=R(60,8,120,108,"#0e1424",5,'stroke="#4a5a78" stroke-width="2"')+S.fleet.slice(-6).map((f,i)=>unit(68,15+i*16,104,healthColor(f.health))).join("")
+    +(S.fleet.length?"":`<text x="120" y="66" fill="#5b6b88" font-size="13" text-anchor="middle">zatím prázdno</text>`)
+    +(S.ups?R(14,78,34,36,"#2b3850",3)+`<text x="31" y="100" fill="#5fd98a" font-size="10" text-anchor="middle">UPS</text>`:"")
+    +(S.gen?R(188,82,42,32,"#c9975f",4)+`<text x="209" y="103" font-size="16" text-anchor="middle">⚡</text>`:"");
+  return `<div class="rooms">${room("klienti","🤝 Obchod",sklon(S.leads.length,"poptávka","poptávky","poptávek"),shop)}${room("nakup","📦 Sklad",sklon(stock,"díl","díly","dílů")+(S.incoming.length?" · veze se":""),store)}${room("dilna","🔧 Dílna",sklon(S.orders.length,"zakázka","zakázky","zakázek"),work)}${room("servis","🩺 Serverovna",sklon(S.fleet.length,"server","servery","serverů"),rack)}</div>`;
+}
+const AVA={"Strojírny Vltavan":"⚙️","Advokátní kancelář Lípa":"⚖️","Pekárny Zrnko":"🥐","Logistika Šíp":"🚚","Klinika Javor":"🏥","Účetní dům Bilance":"🧾","Stavby Kvádr":"🏗️","E-shop Pestrobal":"🛍️","Energo Horizont":"🔋","Muzeum techniky Kolečko":"🏛️","Autodíly Píst":"🚗","Vinařství Sklípek":"🍇","Hotel Panorama":"🏨","Tiskárna Archa":"🖨️","AgroData Brázda":"🌾"};
+const head=(name,sub)=>{const h=[...name].reduce((a,c)=>a+c.charCodeAt(0),0)*47%360; return `<div class="head"><div class="ava" style="background:hsl(${h} 45% 28%)">${AVA[name]||"🏢"}</div><div><h3>${name}</h3><div class="mut">${sub}</div></div></div>`;};
 
 const VIEWS = {
   prehled(){
-    return `<div class="grid">
+    return `${office()}<div class="grid">
     <div class="card"><h3>🎯 Cíl</h3><div>Kapitál ${kc(GOAL_MONEY)} a ${GOAL_DONE} předaných serverů.</div>
       <div class="mut">Kapitál</div>${bar(clamp(S.money/GOAL_MONEY*100,0,100))}
       <div class="mut">Projekty ${S.done}/${GOAL_DONE}</div>${bar(clamp(S.done/GOAL_DONE*100,0,100))}</div>
-    <div class="card"><h3>👷 Tým</h3><div>Technici: ${S.tech}</div><div class="mut">Nábor 20 000 Kč, mzda 2 500 Kč denně, +4 h práce. Nájem 2 000 Kč denně.</div>
-      <div class="row">${btn("hire","","Najmout technika",S.tech>=3)}${S.tech?btn("fire","","Propustit"):""}</div></div>
+    <div class="card"><h3>👷 Tým</h3><div style="font-size:30px">🧑‍💼${"🧑‍🔧".repeat(S.tech)}</div><div class="mut">Nábor 20 000 Kč, mzda 2 500 Kč denně, +4 h práce. Nájem 2 000 Kč denně.</div>
+      <div class="row">${btn("hire","","Najmout technika",S.tech>=3?"Tým je plný – víc než 3 techniky najmout nejde.":noM(20000))}${S.tech?btn("fire","","Propustit"):""}</div></div>
     <div class="card"><h3>🔌 Napájení</h3><div class="mut">Chrání před škodami při výpadku proudu.</div>
-      <div class="row">${btn("ups","",S.ups?"UPS ✔":"UPS 35 000 Kč",S.ups)}${btn("gen","",S.gen?"Generátor ✔":"Generátor 80 000 Kč",S.gen)}</div></div>
-    <div class="card"><h3>🛠️ Drobná IT zakázka</h3><div class="mut">Když je potřeba rychle peníze.</div><div class="row">${btn("side","","Vzít (4 h, +12 000 Kč)",S.hours<4)}</div></div>
-    </div><h2>Deník</h2><div class="card log">${S.log.slice(0,10).map(l=>`<div class="${l.c}"><span class="mut">Den ${l.d}</span> · ${l.m}</div>`).join("")}</div>`;
+      <div class="row">${btn("ups","",S.ups?"UPS ✔":"🔋 UPS 35 000 Kč",S.ups?true:noM(35000))}${btn("gen","",S.gen?"Generátor ✔":"⛽ Generátor 80 000 Kč",S.gen?true:noM(80000))}</div></div>
+    <div class="card"><h3>🛠️ Drobná IT zakázka</h3><div class="mut">Když je potřeba rychle peníze.</div><div class="row">${btn("side","","Vzít (4 h, +12 000 Kč)",noH(4))}</div></div>
+    </div><h2>Deník</h2><div class="card log">${S.log.slice(0,8).map(l=>`<div class="${l.c}"><span class="mut">Den ${l.d}</span> · ${l.m}</div>`).join("")}</div>`;
   },
   klienti(){
     const cards=S.leads.map(l=>{
-      const d=S.draft[l.id]||{}, price=d.price||"std", pitch=d.pitch||"vykon", t=TIERS[l.tier];
-      return `<div class="card"><h3>${l.name}</h3>
-      <div>Poptává <b>${t.n}</b> <span class="mut">(ceník ${kc(t.price)})</span></div>
-      <div class="mut">${l.met?`Rozpočet ${kc(l.budget)} · priorita: ${PRIO[l.prio]}`:"Rozpočet a priority zjistíš na schůzce"} · platí ještě ${l.ttl} dní</div>
+      const d=S.draft[l.id]||{}, price=d.price||"std", pitch=d.pitch||"vykon", t=TIERS[l.tier], ch=Math.round(chance(l,price,pitch)*100);
+      return `<div class="card">${head(l.name,"platí ještě "+l.ttl+" dní")}
+      <div style="margin-top:8px">Poptává <b>${t.n}</b> <span class="mut">(ceník ${kc(t.price)})</span></div>
+      <div class="mut">${l.met?`💰 ${kc(l.budget)} · ❤️ ${PRIO[l.prio]}`:"❓ Rozpočet a priority zjistíš na schůzce"}</div>
       <div class="row">${sel(l.id,"price",PRICING,price)}${sel(l.id,"pitch",PRIO,pitch)}</div>
-      ${l.met?`<div class="mut">Šance na úspěch: <b>${Math.round(chance(l,price,pitch)*100)} %</b></div>`:""}
-      <div class="row">${btn("meet",l.id,"Schůzka (2 h)",l.met||S.hours<2)}${btn("offer",l.id,"Poslat nabídku (1 h)",S.hours<1,"pri")}${btn("drop",l.id,"Zahodit")}</div></div>`;}).join("");
-    return `<div class="row" style="margin:0 0 10px">${btn("call","","📞 Obvolat firmy (2 h)",S.hours<2)}${btn("campaign","","📣 Kampaň (15 000 Kč)")}</div>
-    <div class="grid">${cards||empty("Žádné poptávky. Zavolej firmám nebo spusť kampaň.")}</div>`;
+      ${l.met?`<div class="mut">${ch>=60?"😀":ch>=35?"😐":"🙁"} Šance na úspěch: <b>${ch} %</b></div>${bar(ch,ch>=60?"ok":ch>=35?"warn":"bad")}`:""}
+      <div class="row">${btn("meet",l.id,"Schůzka (2 h)",l.met?"Na schůzce už jste byli, rozpočet i prioritu znáš. Teď pošli nabídku.":noH(2))}${btn("offer",l.id,"Poslat nabídku (1 h)",noH(1),"pri")}${btn("drop",l.id,"Zahodit")}</div></div>`;}).join("");
+    return `<div class="row" style="margin:0 0 10px">${btn("call","","📞 Obvolat firmy (2 h)",noH(2))}${btn("campaign","","📣 Kampaň (15 000 Kč)",noM(15000))}</div>
+    <div class="grid">${cards||empty("Žádné poptávky. Zavolej firmám nebo spusť kampaň.","📭")}</div>`;
   },
   nakup(){
-    return `<h2>Celé sady</h2><div class="grid">${Object.entries(TIERS).map(([k,t])=>{
+    const way=S.incoming.length?`<div class="card">🚚 Na cestě: ${S.incoming.map(i=>`${i.q}× ${PARTS[i.k].n} (den ${i.day})`).join(", ")}</div>`:"";
+    return `${way}<h2>Celé sady</h2><div class="grid">${Object.entries(TIERS).map(([k,t])=>{
       const c=Object.entries(t.need).reduce((s,[p,q])=>s+PARTS[p].p*q,0);
-      return `<div class="card"><h3>${t.n}</h3><div class="mut">${Object.entries(t.need).map(([p,q])=>q+"× "+PARTS[p].n).join(", ")}</div>
-      <div class="row">${btn("kit",k,"Za 2 dny · "+kc(c),S.money<c)}${btn("kit",k+":x","Expres · "+kc(c*1.2),S.money<c*1.2)}</div></div>`;}).join("")}</div>
-    <h2>Sklad a jednotlivé díly</h2><div class="grid">${Object.entries(PARTS).map(([k,p])=>`<div class="card"><h3>${p.n}</h3>
+      return `<div class="card"><h3>${t.n}</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(t.need).map(([p,q])=>`<div title="${PARTS[p].n}" style="text-align:center">${pic(p,48)}<span class="mut">${q}×</span></div>`).join("")}</div>
+      <div class="row">${btn("kit",k,"🚚 Za 2 dny · "+kc(c),noM(c))}${btn("kit",k+":x","⚡ Expres · "+kc(c*1.2),noM(c*1.2))}</div></div>`;}).join("")}</div>
+    <h2>Sklad a jednotlivé díly</h2><div class="grid">${Object.entries(PARTS).map(([k,p])=>`<div class="card">${pic(k)}<h3>${p.n}</h3>
       <div>Skladem: <b>${S.stock[k]}</b>${incomingQty(k)?` <span class="warn">(na cestě ${incomingQty(k)})</span>`:""}</div>
-      <div class="row">${btn("buy",k,kc(p.p),S.money<p.p)}${btn("buy",k+":x","Expres "+kc(p.p*1.2),S.money<p.p*1.2)}</div></div>`).join("")}</div>`;
+      <div class="row">${btn("buy",k,kc(p.p),noM(p.p))}${btn("buy",k+":x","Expres "+kc(p.p*1.2),noM(p.p*1.2))}</div></div>`).join("")}</div>`;
   },
   dilna(){
     return `<div class="grid">${S.orders.map(o=>{
       const t=TIERS[o.tier], miss=o.started?[]:missing(o.tier), built=o.build>=t.build, soft=o.sw>=t.sw;
-      return `<div class="card"><h3>${o.name}</h3><div>${t.n} · ${kc(o.value)}</div>
-      <div class="${S.day>o.due?"bad":"mut"}">${S.day>o.due?"Po termínu! Pokuta 10 %":"Termín: den "+o.due}</div>
-      <div class="mut">Montáž ${o.build}/${t.build} h</div>${bar(o.build/t.build*100)}
-      <div class="mut">Software ${o.sw}/${t.sw} h</div>${bar(o.sw/t.sw*100,"acc2")}
-      ${miss.length?`<div class="warn mut">Montovat nejde, na skladě chybí: ${miss.map(([k,q])=>q+"× "+PARTS[k].n+(incomingQty(k)?" (na cestě "+incomingQty(k)+", dorazí den "+Math.min(...S.incoming.filter(i=>i.k===k).map(i=>i.day))+")":"")).join(", ")}</div>
-      ${miss.some(([k,q])=>incomingQty(k)<q)?`<div class="row">${btn("tab","nakup","📦 Dokoupit díly")}</div>`:`<div class="mut">Díly jsou objednané. Klikni na „Ukončit den“.</div>`}`:""}
-      ${!miss.length&&!S.hours?`<div class="warn mut">Dnes už nezbývají hodiny. Klikni na „Ukončit den“.</div>`:""}
-      <div class="row">${!built?btn("build",o.id,"🔧 Montovat",!S.hours||miss.length>0,"pri"):!soft?btn("soft",o.id,"💻 Upravit software",!S.hours,"pri"):btn("deliver",o.id,"🚚 Otestovat a předat (1 h)",!S.hours,"pri")}${btn("cancel",o.id,"Zrušit (vrátit zálohu)")}</div></div>`;}).join("")||empty("Žádné zakázky. Nejdřív získej klienta v záložce Klienti.")}</div>`;
+      let why=noH(1), shop=false;
+      if(!built&&miss.length){
+        shop=miss.some(([k,q])=>incomingQty(k)<q);
+        why="Na skladě chybí: "+miss.map(([k,q])=>q+"× "+PARTS[k].n+(incomingQty(k)?" (na cestě "+incomingQty(k)+", dorazí den "+Math.min(...S.incoming.filter(i=>i.k===k).map(i=>i.day))+")":"")).join(", ")+". "+(shop?"Dokup díly v záložce Nákup (expres dorazí hned).":"Vše je objednané, klikni na „Ukončit den“.");
+      }
+      return `<div class="card">${head(o.name,t.n+" · "+kc(o.value))}
+      <div class="${S.day>o.due?"bad":"mut"}" style="margin-top:6px">${S.day>o.due?"⏰ Po termínu! Pokuta 10 %":"📅 Termín: den "+o.due}</div>
+      ${serverSVG(o)}
+      <div class="mut">Montáž ${o.build}/${t.build} h · software ${o.sw}/${t.sw} h${miss.length?` · <span class="bad">červeně = chybějící díly</span>`:""}</div>
+      <div class="row">${!built?btn("build",o.id,"🔧 Montovat",why,"pri"):!soft?btn("soft",o.id,"💻 Upravit software",why,"pri"):btn("deliver",o.id,"🚚 Otestovat a předat (1 h)",why,"pri")}${shop&&!built?btn("tab","nakup","📦 Dokoupit díly"):""}${btn("cancel",o.id,"Zrušit (vrátit zálohu)")}</div></div>`;}).join("")||empty("Žádné zakázky. Nejdřív získej klienta v záložce Klienti.","🧰")}</div>`;
   },
   servis(){
-    return `<h2>Požadavky na úpravy softwaru</h2><div class="grid">${S.reqs.map(r=>`<div class="card"><h3>${r.name}</h3><div>Požadavek: ${r.w}</div><div class="row">${btn("req",r.id,`Zpracovat (${r.h} h, +${kc(r.pay)})`,S.hours<r.h,"pri")}</div></div>`).join("")||empty("Teď nic nečeká.")}</div>
-    <h2>Servery v provozu</h2><div class="grid">${S.fleet.map(f=>`<div class="card"><h3>${f.name}</h3><div class="mut">${TIERS[f.tier].n} · ${kc(TIERS[f.tier].fee)} denně</div>
+    return `<h2>Požadavky na úpravy softwaru</h2><div class="grid">${S.reqs.map(r=>`<div class="card">${head(r.name,"💻 "+r.w)}<div class="row">${btn("req",r.id,`Zpracovat (${r.h} h, +${kc(r.pay)})`,noH(r.h),"pri")}</div></div>`).join("")||empty("Teď nic nečeká.","☕")}</div>
+    <h2>Servery v provozu</h2><div class="grid">${S.fleet.map(f=>`<div class="card">${head(f.name,TIERS[f.tier].n+" · "+kc(TIERS[f.tier].fee)+" denně")}
+      <div class="scene"><svg viewBox="0 0 240 44" aria-hidden="true">${R(0,0,240,44,"#101725")}<g transform="translate(20,8) scale(2)">${unit(0,0,100,healthColor(f.health))}</g></svg></div>
       <div class="${f.health<30?"bad":f.health<50?"warn":"ok"}">Kondice ${f.health} %${f.health<30?" – klient neplatí!":""}</div>${bar(f.health,f.health<30?"bad":f.health<50?"warn":"ok")}
-      <div class="row">${btn("service",f.id,"Servis (2 h, 1 500 Kč)",S.hours<2||f.health>=100)}</div></div>`).join("")||empty("Zatím žádný předaný server.")}</div>`;
+      <div class="row">${btn("service",f.id,"🧽 Servis (2 h, 1 500 Kč)",f.health>=100?"Server je v plné kondici, servis zatím nepotřebuje.":noH(2)||noM(1500))}</div></div>`).join("")||empty("Zatím žádný předaný server.","🖥️")}</div>`;
   }
 };
 
 function modalHTML(){
+  if(INFO) return box("ℹ️ Proč to nejde?",esc(INFO),`<button class="pri" data-info="">Rozumím</button>`);
   if(S.end){
     const win=S.end==="win";
     return box(win?"🏆 Nubrion je na vrcholu!":"Konec podnikání",
@@ -315,9 +427,9 @@ function modalHTML(){
     btn("close","","Začít",false,"pri"));
   if(e.k==="note") return box(e.t,e.m,btn("close","","OK",false,"pri"));
   if(e.k==="incident"){ const i=INCIDENTS[e.i];
-    return box("⚠️ "+i.t,`<b>${e.name}:</b> ${i.d}<br><span class="mut">Jak to vyřešíš?</span>`,e.order.map(n=>btn("ans",n,i.o[n])).join("")); }
-  return box("⚡ Výpadek proudu!",
-    `Klikni na kroky ve správném pořadí (${e.next}/${BLACKOUT.length}).<br><span class="bad">${e.msg}</span>`,
+    return box("⚠️ "+i.t,`<div class="scene alarm"><svg viewBox="0 0 240 60" aria-hidden="true">${R(0,0,240,60,"#2a1220")}<g transform="translate(20,16) scale(2)">${unit(0,0,100,"#ff6b7a")}</g><text x="120" y="14" font-size="12" text-anchor="middle">🔥</text></svg></div><b>${e.name}:</b> ${i.d}<br><span class="mut">Jak to vyřešíš?</span>`,e.order.map(n=>btn("ans",n,i.o[n])).join("")); }
+  return box("Výpadek proudu!",
+    `<div class="bolt">⚡</div>Klikni na kroky ve správném pořadí (${e.next}/${BLACKOUT.length}).<br><span class="bad">${e.msg}</span>`,
     e.order.map(n=>btn("step",n,(n<e.next?"✔ "+(n+1)+". ":"")+BLACKOUT[n],n<e.next)).join(""));
 }
 const box=(t,m,b)=>`<div class="over"><div class="modal" role="dialog" aria-modal="true"><h2 style="margin-top:0">${t}</h2><div>${m}</div><div class="opts">${b}</div></div></div>`;
@@ -329,7 +441,7 @@ function render(){
   <header><div class="logo">NUBRION</div><div class="row" style="margin:0">${btn("again2","",S.confirm?"Opravdu smazat postup?":"Nová hra")}${btn("end","","Ukončit den ▶",false,"pri")}</div></header>
   <div class="stats">
     <div class="stat"><small>Den</small><b>${S.day}</b></div>
-    <div class="stat"><small>Hodiny dnes</small><b>${S.hours} / ${maxHours()}</b></div>
+    <div class="stat"><small>Hodiny dnes</small><b>${S.hours} / ${maxHours()}</b><div class="pips">${Array.from({length:maxHours()},(_,i)=>`<i class="${i<S.hours?"on":""}"></i>`).join("")}</div></div>
     <div class="stat"><small>Účet</small><b class="${S.money<0?"bad":""}">${kc(S.money)}</b></div>
     <div class="stat"><small>Reputace</small><b>${S.rep} %</b></div>
     <div class="stat"><small>Předané servery</small><b>${S.done}</b></div>
@@ -341,12 +453,23 @@ function render(){
   document.getElementById("app").inert=!!m;
 }
 
+function floating(text,color){
+  const f=document.createElement("div"); f.className="float "+color; f.textContent=text;
+  document.body.append(f); setTimeout(()=>f.remove(),1400);
+}
 document.addEventListener("click",ev=>{
+  const i=ev.target.closest("button[data-info]");
+  if(i){ INFO=i.dataset.info; render(); return; }
   const b=ev.target.closest("button[data-a]"); if(!b||b.disabled) return;
-  const a=b.dataset.a;
+  const a=b.dataset.a, money=S.money, day=S.day;
   if(a==="again2"){ if(S.confirm) fresh(); else S.confirm=true; }
   else { S.confirm=false; if(a==="cont") S.end=null; else A[a](b.dataset.v); }
   checkEnd(); save(); render();
+  if(a!=="again"&&a!=="again2"){
+    const d=S.money-money;
+    if(S.day!==day) floating("🌙 → ☀️ Den "+S.day,"");
+    else if(d) floating((d>0?"+":"−")+kc(Math.abs(d)),d>0?"ok":"bad");
+  }
 });
 document.addEventListener("change",ev=>{
   const s=ev.target.dataset.s; if(!s) return;
