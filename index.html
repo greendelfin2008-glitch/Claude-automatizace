@@ -289,7 +289,9 @@ const VIEWS = {
       <div class="${S.day>o.due?"bad":"mut"}">${S.day>o.due?"Po termínu! Pokuta 10 %":"Termín: den "+o.due}</div>
       <div class="mut">Montáž ${o.build}/${t.build} h</div>${bar(o.build/t.build*100)}
       <div class="mut">Software ${o.sw}/${t.sw} h</div>${bar(o.sw/t.sw*100,"acc2")}
-      ${miss.length?`<div class="warn mut">Chybí: ${miss.map(([k,q])=>q+"× "+PARTS[k].n).join(", ")}</div>`:""}
+      ${miss.length?`<div class="warn mut">Montovat nejde, na skladě chybí: ${miss.map(([k,q])=>q+"× "+PARTS[k].n+(incomingQty(k)?" (na cestě "+incomingQty(k)+", dorazí den "+Math.min(...S.incoming.filter(i=>i.k===k).map(i=>i.day))+")":"")).join(", ")}</div>
+      ${miss.some(([k,q])=>incomingQty(k)<q)?`<div class="row">${btn("tab","nakup","📦 Dokoupit díly")}</div>`:`<div class="mut">Díly jsou objednané. Klikni na „Ukončit den“.</div>`}`:""}
+      ${!miss.length&&!S.hours?`<div class="warn mut">Dnes už nezbývají hodiny. Klikni na „Ukončit den“.</div>`:""}
       <div class="row">${!built?btn("build",o.id,"🔧 Montovat",!S.hours||miss.length>0,"pri"):!soft?btn("soft",o.id,"💻 Upravit software",!S.hours,"pri"):btn("deliver",o.id,"🚚 Otestovat a předat (1 h)",!S.hours,"pri")}${btn("cancel",o.id,"Zrušit (vrátit zálohu)")}</div></div>`;}).join("")||empty("Žádné zakázky. Nejdřív získej klienta v záložce Klienti.")}</div>`;
   },
   servis(){
