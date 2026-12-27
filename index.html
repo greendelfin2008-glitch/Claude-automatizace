@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nubrion</title>
+<meta name="claude:search" content="Nubrion je tahová manažerská hra v češtině o firmě, která staví AI servery. Hráč získává klienty, nakupuje železo, sestavuje servery, upravuje software, dělá servis a řeší poruchy a výpadky proudu. Tmavé technologické prostředí s kartami, simulátor IT podnikání ve stylu tycoon.">
+<style>
+:root{--bg:#0b0f17;--card:#141b28;--card2:#1b2434;--line:#28344a;--tx:#e8eef8;--mut:#93a2ba;--acc:#4fd1c5;--acc2:#7c9cff;--bad:#ff6b7a;--warn:#ffc15e;--ok:#5fd98a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{font-size:26px;font-weight:800;letter-spacing:.14em;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.stat small{color:var(--mut);display:block;font-size:12px}
+.stat b{font-size:18px;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;color:var(--tx);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--acc)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--acc);border-color:var(--acc);color:#06201d;font-weight:700}
+nav button.on{border-color:var(--acc);color:var(--acc)}
+.badge{background:var(--bad);color:#200;border-radius:9px;padding:0 6px;font-size:12px;font-weight:700;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{font-size:16px;margin-bottom:4px}
+h2{font-size:18px;margin:16px 0 8px}
+.mut{color:var(--mut);font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+select{font:inherit;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+.bar{height:8px;background:var(--card2);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.log div{padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.over{position:fixed;inset:0;background:#05080ecc;display:flex;align-items:center;justify-content:center;padding:14px;z-index:5}
+.modal{background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:20px;max-width:520px;width:100%;max-height:92vh;overflow:auto}
+.modal .opts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.modal .opts button{text-align:left}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="modal"></div>
+
+<script>
+"use strict";
+const KEY = "nubrion-save-v1";
+const GOAL_MONEY = 1000000, GOAL_DONE = 6;
+
+const PARTS = {
+  gpu:{n:"GPU akcelerátor",p:38000}, cpu:{n:"Serverový procesor",p:14000}, mb:{n:"Základní deska",p:9000},
+  ram:{n:"RAM 64 GB",p:6000}, ssd:{n:"NVMe disk",p:4000}, psu:{n:"Serverový zdroj",p:6000},
+  cas:{n:"Rack skříň",p:5000}, cool:{n:"Chladicí modul",p:4000}
+};
+const TIERS = {
+  s:{n:"AI Start",price:165000,build:3,sw:3,fee:900,need:{gpu:1,cpu:1,mb:1,ram:2,ssd:1,psu:1,cas:1,cool:1}},
+  m:{n:"AI Pro",price:270000,build:4,sw:5,fee:1500,need:{gpu:2,cpu:1,mb:1,ram:4,ssd:2,psu:1,cas:1,cool:2}},
+  l:{n:"AI Enterprise",price:520000,build:6,sw:8,fee:2800,need:{gpu:4,cpu:2,mb:1,ram:8,ssd:4,psu:2,cas:1,cool:4}}
+};
+const PRIO = {cena:"Cena",vykon:"Výkon",stabil:"Spolehlivost",bezpec:"Bezpečnost dat"};
+const PRICING = {sleva:{n:"Sleva −8 %",k:.92,c:.2},std:{n:"Ceníková cena",k:1,c:0},prem:{n:"Prémiová +15 %",k:1.15,c:-.2}};
+const FIRMS = ["Strojírny Vltavan","Advokátní kancelář Lípa","Pekárny Zrnko","Logistika Šíp","Klinika Javor","Účetní dům Bilance","Stavby Kvádr","E-shop Pestrobal","Energo Horizont","Muzeum techniky Kolečko","Autodíly Píst","Vinařství Sklípek","Hotel Panorama","Tiskárna Archa","AgroData Brázda"];
+
+const INCIDENTS = [
+  {t:"Přehřívání GPU",d:"Teplota karet vyskočila na 94 °C a výkon klesá.",o:["Vyčistit filtry a zkontrolovat ventilátory","Zvýšit takt karet, ať to rychle dopočítají","Vypnout teplotní alarm"],w:"Správně: nejdřív chlazení, potom výkon."},
+  {t:"Disk hlásí chyby",d:"Monitoring ukazuje rostoucí počet vadných sektorů.",o:["Zazálohovat a disk vyměnit","Restartovat server a doufat","Disk zformátovat"],w:"Správně: záloha a výměna dřív, než disk odejde."},
+  {t:"AI model si vymýšlí",d:"Firemní asistent odpovídá zaměstnancům nesmysly o interních předpisech.",o:["Napojit model na aktuální dokumenty a otestovat odpovědi","Koupit rychlejší GPU","Říct klientovi, že si zvykne"],w:"Správně: model potřebuje správná data, ne víc železa."},
+  {t:"Došla paměť",d:"Služba padá s chybou „out of memory“ při špičce.",o:["Omezit souběh a použít úspornější (kvantizovaný) model","Smazat logy","Vypnout zálohování"],w:"Správně: upravit nasazení modelu."},
+  {t:"Podezřelé přihlášení",d:"Uprostřed noci se někdo z cizí adresy dostal na správcovský účet.",o:["Odpojit přístup, změnit hesla a zapnout dvoufázové ověření","Počkat, jestli se to bude opakovat","Smazat záznamy o přihlášení"],w:"Správně: okamžitě zavřít přístup a zabezpečit."},
+  {t:"Server není vidět v síti",d:"Po víkendu se klient nemůže k serveru připojit.",o:["Zkontrolovat kabeláž, switch a síťové nastavení","Přeinstalovat celý operační systém","Vyměnit GPU"],w:"Správně: diagnostika od nejjednoduššího."}
+];
+const BLACKOUT = ["Zkontrolovat UPS a zbývající čas na baterii","Korektně ukončit AI úlohy a vypnout servery","Zjistit příčinu: jističe, případně distributor","Po obnovení proudu nahodit síť a úložiště","Spustit servery a otestovat služby"];
+
+let S;
+const rnd = (a,b) => Math.floor(a + Math.random()*(b-a+1));
+const pick = a => a[rnd(0,a.length-1)];
+const shuffle = a => { a = a.slice(); for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]];} return a; };
+const kc = n => Math.round(n).toLocaleString("cs-CZ") + " Kč";
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+
+function fresh(){
+  S = {day:1,hours:8,money:250000,rep:50,stock:{},incoming:[],leads:[],orders:[],fleet:[],reqs:[],
+       tech:0,ups:false,gen:false,done:0,log:[],id:1,tab:"prehled",queue:[],end:null,won:false,draft:{}};
+  Object.keys(PARTS).forEach(k=>S.stock[k]=0);
+  addLead(); addLead();
+  log("Firma Nubrion zahájila činnost. Na účtu je "+kc(S.money)+".");
+  S.queue.push({k:"intro"});
+}
+function log(m,c){ S.log.unshift({d:S.day,m,c:c||""}); S.log.length = Math.min(S.log.length,60); }
+function note(t,m){ S.queue.push({k:"note",t,m}); }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
+function maxHours(){ return 8 + S.tech*4; }
+function rep(d){ S.rep = clamp(S.rep+d,0,100); }
+function spendH(h){ if(S.hours<h){ note("Nedostatek času","Na tuhle akci potřebuješ "+h+" h, dnes zbývá "+S.hours+" h. Ukonči den."); return false; } S.hours-=h; return true; }
+function pay(c){ if(S.money<c){ note("Nedostatek peněz","Potřebuješ "+kc(c)+". Zkus drobnou IT zakázku na Přehledu."); return false; } S.money-=c; return true; }
+
+function addLead(){
+  const used = [...S.leads,...S.orders,...S.fleet].map(x=>x.name);
+  const free = FIRMS.filter(f=>!used.includes(f));
+  if(!free.length || S.leads.length>=6) return;
+  const r = Math.random();
+  const tier = S.done<1 ? (r<.75?"s":"m") : (r<.4?"s":r<.75?"m":"l");
+  S.leads.push({id:S.id++,name:pick(free),tier,prio:pick(Object.keys(PRIO)),budget:Math.round(TIERS[tier].price*(.95+Math.random()*.3)/1000)*1000,met:false,ttl:rnd(5,9)});
+}
+function chance(l,price,pitch){
+  let p = .55 + PRICING[price].c + (pitch===l.prio?.25:-.1) + (S.rep-50)/200;
+  if(TIERS[l.tier].price*PRICING[price].k > l.budget) p *= .35;
+  return clamp(p,.05,.95);
+}
+const missing = tier => Object.entries(TIERS[tier].need).filter(([k,q])=>S.stock[k]<q).map(([k,q])=>[k,q-S.stock[k]]);
+const incomingQty = k => S.incoming.filter(i=>i.k===k).reduce((a,i)=>a+i.q,0);
+function orderPart(k,q,express){
+  const cost = PARTS[k].p*q*(express?1.2:1);
+  if(!pay(cost)) return false;
+  if(express) S.stock[k]+=q; else S.incoming.push({k,q,day:S.day+2});
+  return true;
+}
+
+const A = {
+  tab:t=>{S.tab=t;},
+  call(){ if(!spendH(2))return; const n=rnd(1,2); for(let i=0;i<n;i++)addLead(); log("Obvolávání firem přineslo nové kontakty."); },
+  campaign(){ if(!pay(15000))return; for(let i=0;i<3;i++)addLead(); rep(2); log("Marketingová kampaň: přibyly poptávky.","ok"); },
+  meet(id){ const l=S.leads.find(x=>x.id==id); if(!spendH(2))return; l.met=true; l.ttl+=2; log("Schůzka s klientem "+l.name+": zjistili jsme rozpočet a priority."); },
+  offer(id){
+    const l=S.leads.find(x=>x.id==id), d=S.draft[id]||{}; if(!spendH(1))return;
+    const price=d.price||"std", pitch=d.pitch||"vykon";
+    const ok = Math.random() < chance(l,price,pitch);
+    S.leads=S.leads.filter(x=>x!==l); delete S.draft[id];
+    if(!ok){ log(l.name+" nabídku odmítl.","bad"); note("Nabídka odmítnuta",l.name+" dal přednost konkurenci. Schůzka pomůže zjistit, co klient opravdu chce."); return; }
+    const value=Math.round(TIERS[l.tier].price*PRICING[price].k), dep=Math.round(value*.4);
+    S.money+=dep;
+    S.orders.push({id:S.id++,name:l.name,tier:l.tier,value,dep,build:0,sw:0,started:false,due:S.day+10});
+    log("Zakázka od "+l.name+" za "+kc(value)+". Záloha "+kc(dep)+" přišla.","ok");
+    note("Máme zakázku! 🎉",l.name+" objednává "+TIERS[l.tier].n+". Nakup díly, sestav server a nasaď software do "+(10)+" dnů.");
+  },
+  drop(id){ S.leads=S.leads.filter(x=>x.id!=id); },
+  buy(a){ const [k,x]=a.split(":"); if(orderPart(k,1,!!x)) log((x?"Expresní nákup: ":"Objednáno: ")+PARTS[k].n+"."); },
+  kit(a){
+    const [tier,x]=a.split(":");
+    const list = Object.entries(TIERS[tier].need);
+    const cost = list.reduce((s,[k,q])=>s+PARTS[k].p*q,0)*(x?1.2:1);
+    if(S.money<cost){ pay(cost); return; }
+    list.forEach(([k,q])=>orderPart(k,q,!!x));
+    log("Nakoupena sada dílů "+TIERS[tier].n+" za "+kc(cost)+(x?" (expres).":" (dorazí za 2 dny)."));
+  },
+  ups(){ if(!pay(35000))return; S.ups=true; log("Pořízena záložní baterie UPS.","ok"); },
+  gen(){ if(!pay(80000))return; S.gen=true; log("Pořízen záložní generátor.","ok"); },
+  build(id){
+    const o=S.orders.find(x=>x.id==id), t=TIERS[o.tier];
+    if(!o.started){ if(missing(o.tier).length){note("Chybí díly","Doplň sklad v záložce Nákup.");return;} if(!S.hours){spendH(1);return;} Object.entries(t.need).forEach(([k,q])=>S.stock[k]-=q); o.started=true; }
+    const h=Math.min(S.hours,t.build-o.build); if(!h){spendH(1);return;}
+    S.hours-=h; o.build+=h;
+    log(o.build>=t.build?"Server pro "+o.name+" je sestavený.":"Montáž pro "+o.name+" rozpracována.");
+  },
+  soft(id){
+    const o=S.orders.find(x=>x.id==id), t=TIERS[o.tier];
+    const h=Math.min(S.hours,t.sw-o.sw); if(!h){spendH(1);return;}
+    S.hours-=h; o.sw+=h;
+    if(o.sw>=t.sw) log("Software pro "+o.name+" je nasazený a upravený.");
+    else log("Úpravy softwaru pro "+o.name+" pokračují.");
+  },
+  deliver(id){
+    const o=S.orders.find(x=>x.id==id); if(!spendH(1))return;
+    const late=S.day>o.due, rest=o.value-o.dep-(late?Math.round(o.value*.1):0);
+    S.money+=rest; S.done++; rep(late?-4:8);
+    S.orders=S.orders.filter(x=>x!==o);
+    S.fleet.push({id:S.id++,name:o.name,tier:o.tier,health:100});
+    log("Předáno: "+o.name+", doplatek "+kc(rest)+(late?" (pokuta za zpoždění)":"")+".",late?"warn":"ok");
+    note("Server předán ✅",o.name+" zaplatil "+kc(rest)+" a přešel pod servisní smlouvu ("+kc(TIERS[o.tier].fee)+" denně).");
+  },
+  cancel(id){
+    const o=S.orders.find(x=>x.id==id);
+    S.money-=o.dep; rep(-10); S.orders=S.orders.filter(x=>x!==o);
+    log("Zakázka pro "+o.name+" zrušena, záloha vrácena.","bad");
+  },
+  service(id){
+    const f=S.fleet.find(x=>x.id==id); if(S.hours<2){spendH(2);return;} if(!pay(1500))return;
+    S.hours-=2; f.health=100; rep(1); log("Proveden servis u "+f.name+".","ok");
+  },
+  req(id){
+    const r=S.reqs.find(x=>x.id==id); if(!spendH(r.h))return;
+    S.money+=r.pay; rep(3); S.reqs=S.reqs.filter(x=>x!==r);
+    log("Úprava softwaru pro "+r.name+" hotová: +"+kc(r.pay)+".","ok");
+  },
+  side(){ if(!spendH(4))return; S.money+=12000; log("Drobná IT zakázka (správa sítě): +12 000 Kč.","ok"); },
+  hire(){ if(!pay(20000))return; S.tech++; S.hours+=4; log("Do týmu nastoupil technik. +4 h denně.","ok"); },
+  fire(){ S.tech--; S.hours=Math.min(S.hours,maxHours()); log("Tým se zmenšil o jednoho technika."); },
+  end(){ endDay(); },
+  ans(a){
+    const e=S.queue.shift(), inc=INCIDENTS[e.i], f=S.fleet.find(x=>x.id==e.f);
+    if(+a===0){ const bonus=4000; S.money+=bonus; rep(4); if(f)f.health=Math.min(100,f.health+25); log(inc.t+" vyřešeno: +"+kc(bonus)+".","ok"); S.queue.unshift({k:"note",t:"Vyřešeno ✅",m:inc.w+" Klient platí za zásah "+kc(bonus)+"."}); }
+    else { S.money-=8000; rep(-7); if(f)f.health=Math.max(0,f.health-30); log(inc.t+": špatné řešení, −8 000 Kč.","bad"); S.queue.unshift({k:"note",t:"To nepomohlo ❌",m:"Škoda 8 000 Kč a klient není nadšený. "+inc.w}); }
+    S.hours=Math.max(0,S.hours-1);
+  },
+  step(i){
+    const e=S.queue[0];
+    if(+i!==e.next){ e.err++; e.msg="Teď ještě ne – zkus jiný krok."; return; }
+    e.next++; e.msg="";
+    if(e.next<BLACKOUT.length) return;
+    S.queue.shift();
+    const lost = S.gen?0:S.ups?2:4;
+    const dmg = e.err*(S.ups||S.gen?3000:10000);
+    S.hours=Math.max(0,S.hours-lost); S.money-=dmg; rep(e.err?-Math.min(e.err*2,10):4);
+    log("Výpadek proudu zvládnut. Chyby: "+e.err+", škoda "+kc(dmg)+".",e.err?"warn":"ok");
+    S.queue.unshift({k:"note",t:"Proud zase jede ⚡",m:"Chybné kroky: "+e.err+". Škoda: "+kc(dmg)+". Ztracený čas: "+lost+" h."+(S.ups?"":" S UPS by to bylo levnější.")});
+  },
+  close(){ S.queue.shift(); },
+  again(){ fresh(); }
+};
+
+function endDay(){
+  S.day++; S.hours=maxHours();
+  const fees=S.fleet.reduce((a,f)=>a+(f.health>=30?TIERS[f.tier].fee:0),0);
+  const wages=S.tech*2500, rent=2000;
+  S.money+=fees-wages-rent;
+  log("Nový den. Servisní poplatky +"+kc(fees)+", náklady −"+kc(wages+rent)+".");
+  S.incoming.filter(i=>i.day<=S.day).forEach(i=>S.stock[i.k]+=i.q);
+  if(S.incoming.some(i=>i.day<=S.day)) log("Dorazila zásilka s díly.","ok");
+  S.incoming=S.incoming.filter(i=>i.day>S.day);
+  S.leads.forEach(l=>l.ttl--); S.leads=S.leads.filter(l=>l.ttl>0);
+  if(Math.random()<.45+S.rep/400) addLead();
+  S.orders.forEach(o=>{ if(S.day===o.due+1){ rep(-5); log(o.name+": termín zakázky uplynul.","bad"); } });
+  S.fleet.forEach(f=>f.health=Math.max(0,f.health-rnd(2,6)));
+  if(S.fleet.length && S.reqs.length<3 && Math.random()<.35){
+    const h=rnd(2,5); S.reqs.push({id:S.id++,name:pick(S.fleet).name,h,pay:h*rnd(3,5)*1000,w:pick(["napojení asistenta na e-maily","nový přehled pro vedení","české hlasové ovládání","automatické čtení faktur","přístupová práva pro nové oddělení"])});
+  }
+  if(S.day===6 || (S.day>8 && Math.random()<.09))
+    S.queue.push({k:"blackout",next:0,err:0,msg:"",order:shuffle([0,1,2,3,4])});
+  else if(S.fleet.length){
+    const weak=S.fleet.filter(f=>f.health<50);
+    if(Math.random() < (weak.length?.55:.22)){
+      const f=pick(weak.length?weak:S.fleet);
+      S.queue.push({k:"incident",i:rnd(0,INCIDENTS.length-1),f:f.id,name:f.name,order:shuffle([0,1,2])});
+    }
+  }
+}
+function checkEnd(){
+  if(S.end) return;
+  if(S.money<-30000 || S.rep<=0) S.end="lose";
+  else if(!S.won && S.money>=GOAL_MONEY && S.done>=GOAL_DONE){ S.end="win"; S.won=true; }
+}
+
+const btn=(a,v,label,off,cls)=>`<button data-a="${a}" data-v="${v??""}" ${off?"disabled":""} class="${cls||""}">${label}</button>`;
+const sel=(id,key,opts,val)=>`<select data-s="${id}:${key}" aria-label="${key}">${Object.entries(opts).map(([k,v])=>`<option value="${k}" ${k===val?"selected":""}>${v.n||v}</option>`).join("")}</select>`;
+const bar=(v,c)=>`<div class="bar"><i style="width:${v}%;${c?"background:var(--"+c+")":""}"></i></div>`;
+const empty=t=>`<div class="card mut">${t}</div>`;
+
+const VIEWS = {
+  prehled(){
+    return `<div class="grid">
+    <div class="card"><h3>🎯 Cíl</h3><div>Kapitál ${kc(GOAL_MONEY)} a ${GOAL_DONE} předaných serverů.</div>
+      <div class="mut">Kapitál</div>${bar(clamp(S.money/GOAL_MONEY*100,0,100))}
+      <div class="mut">Projekty ${S.done}/${GOAL_DONE}</div>${bar(clamp(S.done/GOAL_DONE*100,0,100))}</div>
+    <div class="card"><h3>👷 Tým</h3><div>Technici: ${S.tech}</div><div class="mut">Nábor 20 000 Kč, mzda 2 500 Kč denně, +4 h práce. Nájem 2 000 Kč denně.</div>
+      <div class="row">${btn("hire","","Najmout technika",S.tech>=3)}${S.tech?btn("fire","","Propustit"):""}</div></div>
+    <div class="card"><h3>🔌 Napájení</h3><div class="mut">Chrání před škodami při výpadku proudu.</div>
+      <div class="row">${btn("ups","",S.ups?"UPS ✔":"UPS 35 000 Kč",S.ups)}${btn("gen","",S.gen?"Generátor ✔":"Generátor 80 000 Kč",S.gen)}</div></div>
+    <div class="card"><h3>🛠️ Drobná IT zakázka</h3><div class="mut">Když je potřeba rychle peníze.</div><div class="row">${btn("side","","Vzít (4 h, +12 000 Kč)",S.hours<4)}</div></div>
+    </div><h2>Deník</h2><div class="card log">${S.log.slice(0,10).map(l=>`<div class="${l.c}"><span class="mut">Den ${l.d}</span> · ${l.m}</div>`).join("")}</div>`;
+  },
+  klienti(){
+    const cards=S.leads.map(l=>{
+      const d=S.draft[l.id]||{}, price=d.price||"std", pitch=d.pitch||"vykon", t=TIERS[l.tier];
+      return `<div class="card"><h3>${l.name}</h3>
+      <div>Poptává <b>${t.n}</b> <span class="mut">(ceník ${kc(t.price)})</span></div>
+      <div class="mut">${l.met?`Rozpočet ${kc(l.budget)} · priorita: ${PRIO[l.prio]}`:"Rozpočet a priority zjistíš na schůzce"} · platí ještě ${l.ttl} dní</div>
+      <div class="row">${sel(l.id,"price",PRICING,price)}${sel(l.id,"pitch",PRIO,pitch)}</div>
+      ${l.met?`<div class="mut">Šance na úspěch: <b>${Math.round(chance(l,price,pitch)*100)} %</b></div>`:""}
+      <div class="row">${btn("meet",l.id,"Schůzka (2 h)",l.met||S.hours<2)}${btn("offer",l.id,"Poslat nabídku (1 h)",S.hours<1,"pri")}${btn("drop",l.id,"Zahodit")}</div></div>`;}).join("");
+    return `<div class="row" style="margin:0 0 10px">${btn("call","","📞 Obvolat firmy (2 h)",S.hours<2)}${btn("campaign","","📣 Kampaň (15 000 Kč)")}</div>
+    <div class="grid">${cards||empty("Žádné poptávky. Zavolej firmám nebo spusť kampaň.")}</div>`;
+  },
+  nakup(){
+    return `<h2>Celé sady</h2><div class="grid">${Object.entries(TIERS).map(([k,t])=>{
+      const c=Object.entries(t.need).reduce((s,[p,q])=>s+PARTS[p].p*q,0);
+      return `<div class="card"><h3>${t.n}</h3><div class="mut">${Object.entries(t.need).map(([p,q])=>q+"× "+PARTS[p].n).join(", ")}</div>
+      <div class="row">${btn("kit",k,"Za 2 dny · "+kc(c),S.money<c)}${btn("kit",k+":x","Expres · "+kc(c*1.2),S.money<c*1.2)}</div></div>`;}).join("")}</div>
+    <h2>Sklad a jednotlivé díly</h2><div class="grid">${Object.entries(PARTS).map(([k,p])=>`<div class="card"><h3>${p.n}</h3>
+      <div>Skladem: <b>${S.stock[k]}</b>${incomingQty(k)?` <span class="warn">(na cestě ${incomingQty(k)})</span>`:""}</div>
+      <div class="row">${btn("buy",k,kc(p.p),S.money<p.p)}${btn("buy",k+":x","Expres "+kc(p.p*1.2),S.money<p.p*1.2)}</div></div>`).join("")}</div>`;
+  },
+  dilna(){
+    return `<div class="grid">${S.orders.map(o=>{
+      const t=TIERS[o.tier], miss=o.started?[]:missing(o.tier), built=o.build>=t.build, soft=o.sw>=t.sw;
+      return `<div class="card"><h3>${o.name}</h3><div>${t.n} · ${kc(o.value)}</div>
+      <div class="${S.day>o.due?"bad":"mut"}">${S.day>o.due?"Po termínu! Pokuta 10 %":"Termín: den "+o.due}</div>
+      <div class="mut">Montáž ${o.build}/${t.build} h</div>${bar(o.build/t.build*100)}
+      <div class="mut">Software ${o.sw}/${t.sw} h</div>${bar(o.sw/t.sw*100,"acc2")}
+      ${miss.length?`<div class="warn mut">Chybí: ${miss.map(([k,q])=>q+"× "+PARTS[k].n).join(", ")}</div>`:""}
+      <div class="row">${!built?btn("build",o.id,"🔧 Montovat",!S.hours||miss.length>0,"pri"):!soft?btn("soft",o.id,"💻 Upravit software",!S.hours,"pri"):btn("deliver",o.id,"🚚 Otestovat a předat (1 h)",!S.hours,"pri")}${btn("cancel",o.id,"Zrušit (vrátit zálohu)")}</div></div>`;}).join("")||empty("Žádné zakázky. Nejdřív získej klienta v záložce Klienti.")}</div>`;
+  },
+  servis(){
+    return `<h2>Požadavky na úpravy softwaru</h2><div class="grid">${S.reqs.map(r=>`<div class="card"><h3>${r.name}</h3><div>Požadavek: ${r.w}</div><div class="row">${btn("req",r.id,`Zpracovat (${r.h} h, +${kc(r.pay)})`,S.hours<r.h,"pri")}</div></div>`).join("")||empty("Teď nic nečeká.")}</div>
+    <h2>Servery v provozu</h2><div class="grid">${S.fleet.map(f=>`<div class="card"><h3>${f.name}</h3><div class="mut">${TIERS[f.tier].n} · ${kc(TIERS[f.tier].fee)} denně</div>
+      <div class="${f.health<30?"bad":f.health<50?"warn":"ok"}">Kondice ${f.health} %${f.health<30?" – klient neplatí!":""}</div>${bar(f.health,f.health<30?"bad":f.health<50?"warn":"ok")}
+      <div class="row">${btn("service",f.id,"Servis (2 h, 1 500 Kč)",S.hours<2||f.health>=100)}</div></div>`).join("")||empty("Zatím žádný předaný server.")}</div>`;
+  }
+};
+
+function modalHTML(){
+  if(S.end){
+    const win=S.end==="win";
+    return box(win?"🏆 Nubrion je na vrcholu!":"Konec podnikání",
+      `${win?"Cíl splněn":S.rep<=0?"Reputace spadla na nulu":"Firma se zadlužila"} – den ${S.day}, předaných serverů ${S.done}, kapitál ${kc(S.money)}.`,
+      (win?btn("cont","","Pokračovat ve hře",false,"pri"):"")+btn("again","","Nová hra",false,win?"":"pri"));
+  }
+  const e=S.queue[0]; if(!e) return "";
+  if(e.k==="intro") return box("Vítej v Nubrionu",
+    "Vedeš firmu, která staví AI servery na míru.<br><br>1. <b>Klienti</b>: schůzka a nabídka.<br>2. <b>Nákup</b>: železo.<br>3. <b>Dílna</b>: montáž, software, předání.<br>4. <b>Servis</b>: péče o zákazníky.<br><br>Pozor na poruchy a výpadky proudu. Každý den máš omezený počet hodin.",
+    btn("close","","Začít",false,"pri"));
+  if(e.k==="note") return box(e.t,e.m,btn("close","","OK",false,"pri"));
+  if(e.k==="incident"){ const i=INCIDENTS[e.i];
+    return box("⚠️ "+i.t,`<b>${e.name}:</b> ${i.d}<br><span class="mut">Jak to vyřešíš?</span>`,e.order.map(n=>btn("ans",n,i.o[n])).join("")); }
+  return box("⚡ Výpadek proudu!",
+    `Klikni na kroky ve správném pořadí (${e.next}/${BLACKOUT.length}).<br><span class="bad">${e.msg}</span>`,
+    e.order.map(n=>btn("step",n,(n<e.next?"✔ "+(n+1)+". ":"")+BLACKOUT[n],n<e.next)).join(""));
+}
+const box=(t,m,b)=>`<div class="over"><div class="modal" role="dialog" aria-modal="true"><h2 style="margin-top:0">${t}</h2><div>${m}</div><div class="opts">${b}</div></div></div>`;
+
+function render(){
+  const badges={klienti:S.leads.length,dilna:S.orders.length,servis:S.reqs.length+S.fleet.filter(f=>f.health<50).length};
+  const tabs={prehled:"📊 Přehled",klienti:"🤝 Klienti",nakup:"📦 Nákup",dilna:"🔧 Dílna",servis:"🩺 Servis"};
+  document.getElementById("app").innerHTML=`
+  <header><div class="logo">NUBRION</div><div class="row" style="margin:0">${btn("again2","",S.confirm?"Opravdu smazat postup?":"Nová hra")}${btn("end","","Ukončit den ▶",false,"pri")}</div></header>
+  <div class="stats">
+    <div class="stat"><small>Den</small><b>${S.day}</b></div>
+    <div class="stat"><small>Hodiny dnes</small><b>${S.hours} / ${maxHours()}</b></div>
+    <div class="stat"><small>Účet</small><b class="${S.money<0?"bad":""}">${kc(S.money)}</b></div>
+    <div class="stat"><small>Reputace</small><b>${S.rep} %</b></div>
+    <div class="stat"><small>Předané servery</small><b>${S.done}</b></div>
+  </div>
+  <nav>${Object.entries(tabs).map(([k,v])=>btn("tab",k,v+(badges[k]?`<span class="badge">${badges[k]}</span>`:""),false,S.tab===k?"on":"")).join("")}</nav>
+  ${VIEWS[S.tab]()}`;
+  const m=modalHTML();
+  document.getElementById("modal").innerHTML=m;
+  document.getElementById("app").inert=!!m;
+}
+
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button[data-a]"); if(!b||b.disabled) return;
+  const a=b.dataset.a;
+  if(a==="again2"){ if(S.confirm) fresh(); else S.confirm=true; }
+  else { S.confirm=false; if(a==="cont") S.end=null; else A[a](b.dataset.v); }
+  checkEnd(); save(); render();
+});
+document.addEventListener("change",ev=>{
+  const s=ev.target.dataset.s; if(!s) return;
+  const [id,k]=s.split(":"); (S.draft[id]=S.draft[id]||{})[k]=ev.target.value;
+  save(); render();
+});
+
+function start(data){
+  if(data && data.day) S=data;
+  else { try{ S=JSON.parse(localStorage.getItem(KEY)); }catch(e){} }
+  if(!S || !S.day) fresh();
+  render();
+}
+window.claude?.hot?.snapshot(()=>S);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
